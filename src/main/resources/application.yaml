@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: ems-server
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/ems_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: 12345678
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    # 打印 SQL 语句，方便调试
+    show-sql: true
+    # 自动更新表结构 (设为 none 或 validate，避免 JPA 乱改表)
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+server:
+  port: 8080
+
