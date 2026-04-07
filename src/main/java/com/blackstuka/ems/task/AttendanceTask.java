@@ -6,9 +6,12 @@ import com.blackstuka.ems.entity.User;
 import com.blackstuka.ems.repository.AttendanceSummaryRepository;
 import com.blackstuka.ems.repository.LeaveRepository;
 import com.blackstuka.ems.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -16,21 +19,21 @@ import java.time.LocalTime;
 import java.util.List;
 
 @Component
+@EnableScheduling
+@RequiredArgsConstructor
 public class AttendanceTask {
 
-    @Autowired
-    private UserRepository userRepository;
+    private final UserRepository userRepository;
 
-    @Autowired
-    private AttendanceSummaryRepository summaryRepository;
+    private final AttendanceSummaryRepository summaryRepository;
 
-    @Autowired
-    private LeaveRepository leaveRepository;
+    private final LeaveRepository leaveRepository;
 
     /**
      * 每日深夜 23:55 执行自动对账结算
      */
     @Scheduled(cron = "0 55 23 * * ?")
+    @Transactional(rollbackFor = Exception.class)
     public void dailyAttendanceSettlement() {
         System.out.println(">>> 开启每日考勤与请假自动对账任务...");
         LocalDate today = LocalDate.now();

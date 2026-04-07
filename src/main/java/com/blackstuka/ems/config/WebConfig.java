@@ -29,17 +29,19 @@ public class WebConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/user/login",
                         "/user/add",
-                        "/images/**",
+                        "/image/**",
                         "/attendance/check-in"
                 );
     }
 
-    // ★ 新增：资源映射配置
+    // 资源映射配置
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // 映射规则：/images/** ->  file:D:/project/ems-server/uploads/
-        // "file:" 前缀表示这是一个本地文件系统路径
-        registry.addResourceHandler(FileUtil.URL_PREFIX + "**")
-                .addResourceLocations("file:" + FileUtil.UPLOAD_DIR);
+        // ★ 这里只需要拿到 BASE_UPLOAD_DIR (根目录) 即可
+        String uploadPath = FileUtil.BASE_UPLOAD_DIR;
+
+        // 这样 /images/avatars/1.jpg 就会映射到 uploads/avatars/1.jpg
+        registry.addResourceHandler("/image/**")
+                .addResourceLocations("file:" + uploadPath);
     }
 }

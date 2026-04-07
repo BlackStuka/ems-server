@@ -42,7 +42,7 @@ public class UserServiceImpl implements UserService {
         // 简单密码比对 (实际项目中建议使用 BCrypt 加密)
         if (user != null && user.getPassword().equals(password)) {
             // 登录成功，清除密码防止泄露
-            user.setPassword(null); 
+            user.setPassword(null);
             return user;
         }
         return null;
@@ -52,7 +52,7 @@ public class UserServiceImpl implements UserService {
     public void addUser(User user) {
         // 默认密码 123456
         if (user.getPassword() == null) {
-            user.setPassword("123456"); 
+            user.setPassword("123456");
         }
         userRepository.save(user);
     }
@@ -98,8 +98,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public void updateUserFace(Integer userId, String base64Image) {
         // 1. 存图片到本地磁盘
-        String imgPath = FileUtil.saveBase64Image(base64Image); // 例如: /images/uuid.jpg
-
+        String facePath = FileUtil.saveFaceEnrollment( userId, base64Image);
         // 2. 调用 Python 获取特征 (这里把之前的逻辑拿过来)
         Map<String, String> request = new HashMap<>();
         request.put("image_base64", base64Image);
@@ -120,10 +119,7 @@ public class UserServiceImpl implements UserService {
             // 3. 更新数据库
             User user = userRepository.findById(userId).orElseThrow();
             user.setFaceFeature(featureJson);
-            user.setFaceImgUrl(imgPath); // ★ 这里存的是路径了！
-
-            System.out.printf(imgPath);
-
+            user.setFacePath(facePath);
             userRepository.save(user);
         } else {
             throw new RuntimeException("人脸特征提取失败");

@@ -28,14 +28,14 @@ public class User {
 
     private String phone;
 
-    private String avatarImgUrl;
+    private String avatarPath;
 
     private Integer role; // 1:管理员 2:经理 3:员工
 
     @Column(columnDefinition = "TEXT")
     private String faceFeature;
 
-    private String faceImgUrl;
+    private String facePath;
 
     private Integer status; // 1:在职 0:离职
 

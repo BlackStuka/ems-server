@@ -30,7 +30,7 @@ public class FaceController {
 
             // 2. 封装 Multipart 请求体
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-            // 注意：这里需要将 MultipartFile 转为 Resource 转发
+            // 这里需要将 MultipartFile 转为 Resource 转发
             body.add("file", file.getResource());
 
             HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);

@@ -12,12 +12,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/user")
@@ -29,7 +26,7 @@ public class UserController {
 
     private final UserRepository userRepository;
 
-    // 修改 login 方法
+    // 登陆
     @PostMapping("/login")
     public Result<Map<String, Object>> login(@RequestBody User loginUser) {
         User user = userService.login(loginUser.getUsername(), loginUser.getPassword());
@@ -124,55 +121,49 @@ public class UserController {
         return Result.success(user);
     }
 
-    /**
-     * 2. 修改个人基本信息 (包含头像、手机号、密码)
-     */
-    @PostMapping("/updateProfile")
-    public Result<Void> updateProfile(@RequestBody User updateData, HttpServletRequest request) {
-        String token = request.getHeader("token");
-        Integer userId = (Integer) JwtUtil.verifyToken(token).get("userId");
-
-        User user = userRepository.findById(userId).orElseThrow();
-
-        // 只允许修改部分安全字段
-        if (updateData.getAvatarImgUrl() != null) user.setAvatarImgUrl(updateData.getAvatarImgUrl());
-        if (updateData.getPhone() != null) user.setPhone(updateData.getPhone());
-        if (updateData.getPassword() != null && !updateData.getPassword().isEmpty()) {
-            user.setPassword(updateData.getPassword()); // 实际项目中这里应该加密处理
-        }
-
-        userRepository.save(user);
-        return Result.success();
-    }
-
-    /**
-     * 3. 通用文件上传接口 (用于头像上传)
-     */
+    // 文件上传接口 (只存硬盘，不写数据库)
     @PostMapping("/uploadAvatar")
     public Result<String> uploadAvatar(@RequestParam("file") MultipartFile file) {
         if (file.isEmpty()) return Result.error("文件不能为空");
 
         try {
-            // 确保存储目录存在
-            File dir = new File(FileUtil.UPLOAD_DIR);
-            if (!dir.exists()) dir.mkdirs();
-
-            // 生成唯一文件名，保留原后缀
-            String originalFilename = file.getOriginalFilename();
-            String suffix = originalFilename.substring(originalFilename.lastIndexOf("."));
-            String newFileName = UUID.randomUUID().toString().replace("-", "") + suffix;
-
-            // 保存文件到本地
-            File dest = new File(dir, newFileName);
-            file.transferTo(dest);
-
-            // 返回访问路径
-            String fileUrl = FileUtil.URL_PREFIX + newFileName;
+            // 保存文件到本地硬盘，拿到 URL，直接返回给前端用于预览
+            String fileUrl = FileUtil.saveAvatar(file);
             return Result.success(fileUrl);
-
-        } catch (IOException e) {
+        } catch (Exception e) {
             e.printStackTrace();
-            return Result.error("文件上传失败");
+            return Result.error("头像上传失败");
+        }
+    }
+
+     // 表单统一保存接口 (集中写数据库)
+    @PostMapping("/updateProfile")
+    public Result<String> updateProfile(@RequestBody User updatedUser, HttpServletRequest request) {
+        try {
+            // 解析 Token 拿到当前登录的用户 ID
+            String token = request.getHeader("token");
+            Integer userId = (Integer) JwtUtil.verifyToken(token).get("userId");
+
+            // 从数据库查出老数据
+            User existingUser = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("用户不存在"));
+
+            // 将前端传来的非空属性覆盖进去
+            if (updatedUser.getRealName() != null && !updatedUser.getRealName().trim().isEmpty()) {
+                existingUser.setRealName(updatedUser.getRealName());
+            }
+
+            // ★ 核心：接收并更新最终的头像路径 (注意你的实体类字段名是 avatar 还是 avatarPath)
+            if (updatedUser.getAvatarPath() != null && !updatedUser.getAvatarPath().trim().isEmpty()) {
+                existingUser.setAvatarPath(updatedUser.getAvatarPath());
+            }
+
+            // 一次性保存所有修改
+            userRepository.save(existingUser);
+
+            return Result.success("个人信息保存成功");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("保存失败");
         }
     }
 }

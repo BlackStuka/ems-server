@@ -12,6 +12,7 @@ import com.blackstuka.ems.utils.FileUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
@@ -25,7 +26,6 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class AttendanceServiceImpl implements AttendanceService {
-
 
     private final AttendanceLogRepository logRepository;
 
@@ -44,6 +44,67 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Override
     public List<AttendanceSummary> findByUserIdAndMonth(Integer userId, String month) {
         return summaryRepository.findByUserIdAndMonth(userId, month);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public void manualPunch(Integer userId) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        LocalTime currentTime = now.toLocalTime();
+
+        // 1. [可选] 防抖校验：查询今天最近一次打卡时间，限制3分钟内不能重复打卡
+        // (你可以复用之前写好的人脸防抖逻辑代码)
+
+        // 2. 插入打卡流水日志
+        AttendanceLog newLog = new AttendanceLog();
+        newLog.setUserId(userId);
+        newLog.setPunchTime(now);
+        newLog.setDeviceInfo("网页端手动打卡"); // ★ 重点审计标识
+        newLog.setPunchImage(""); // 手动打卡没有抓拍照片，留空即可
+        logRepository.save(newLog);
+
+        // 3. 更新或插入今日的考勤汇总表 (sys_attendance_summary)
+        AttendanceSummary summary = summaryRepository.findByUserIdAndAttendanceDate(userId, today);
+
+        // ★ 定义公司的标准上下班时间
+        LocalTime workStart = LocalTime.of(9, 0);  // 09:00 上班
+        LocalTime workEnd = LocalTime.of(18, 0);   // 18:00 下班
+
+        if (summary == null) {
+            // 【场景一：今天第一次打卡 (上班签到)】
+            summary = new AttendanceSummary();
+            summary.setUserId(userId);
+            summary.setAttendanceDate(today);
+            summary.setFirstPunchTime(currentTime);
+
+            // 判定是否迟到：如果当前时间晚于 09:00，就是迟到(1)，否则正常(0)
+            if (currentTime.isAfter(workStart)) {
+                summary.setStatus(1); // 迟到
+            } else {
+                summary.setStatus(0); // 正常
+            }
+
+        } else {
+            // 【场景二：今天第二次或第N次打卡 (下班签退)】
+            summary.setLastPunchTime(currentTime);
+
+            // ★ 核心逻辑：结合早上签到时间和现在的签退时间，综合判定状态
+            boolean isLate = summary.getFirstPunchTime().isAfter(workStart); // 早上是否迟到
+            boolean isEarly = currentTime.isBefore(workEnd);                 // 现在是否早退
+
+            if (isLate && isEarly) {
+                summary.setStatus(3); // 迟到 + 早退
+            } else if (isLate) {
+                summary.setStatus(1); // 只有迟到
+            } else if (isEarly) {
+                summary.setStatus(2); // 只有早退
+            } else {
+                summary.setStatus(0); // 完美的一天，正常
+            }
+        }
+
+        summaryRepository.save(summary);
     }
 
     @Override
@@ -90,7 +151,8 @@ public class AttendanceServiceImpl implements AttendanceService {
         AttendanceLog newLog = new AttendanceLog();
         newLog.setUserId(user.getUserId());
         newLog.setPunchTime(now);
-        newLog.setPunchImage(FileUtil.saveBase64Image(base64Image));
+        newLog.setDeviceInfo("前台大屏考勤机");
+        newLog.setPunchImage(FileUtil.saveAttendanceLog(base64Image));
         logRepository.save(newLog);
         System.out.println("Step 1: 流水记录已存入 ID=" + newLog.getId());
 
